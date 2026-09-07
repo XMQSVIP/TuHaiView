@@ -408,7 +408,9 @@ impl PreviewerApp {
     }
 
     fn start_duplicate_scan(&mut self, foreground: bool) {
-        if self.scanning || self.file_operation_running || self.records.len() < 2 {
+        // Automatic rechecks must also finish with an empty result when deletion
+        // leaves fewer than two images. Toolbar availability is handled in UI.
+        if self.scanning || self.file_operation_running {
             return;
         }
         let preview_ids = self.preview_record_ids();
@@ -514,16 +516,13 @@ impl PreviewerApp {
                         stats.db_write_ms,
                     );
                     self.request_sort();
-                    if self.duplicate_rescan_after_catalog {
-                        self.duplicate_rescan_after_catalog = false;
-                        self.start_duplicate_scan(false);
-                    }
                 }
                 CatalogEvent::Error {
                     generation,
                     message,
                 } if generation == self.generation => {
                     self.scanning = false;
+                    self.duplicate_rescan_after_catalog = false;
                     self.status = format!("扫描失败：{message}");
                     self.request_sort();
                 }
@@ -719,10 +718,6 @@ impl PreviewerApp {
                     self.open_auxiliary_window(AuxiliaryWindow::Duplicates);
                 }
                 self.duplicate_rescan_after_catalog = true;
-                if report.affected_paths.is_empty() {
-                    self.duplicate_rescan_after_catalog = false;
-                    self.start_duplicate_scan(false);
-                }
             }
             if let Some(root) = self.root.clone().filter(|_| !report.succeeded.is_empty()) {
                 self.scanning = true;
@@ -788,6 +783,7 @@ impl PreviewerApp {
             }
         }
 
+        self.start_ready_duplicate_rescan();
         crate::performance::elapsed("ui_events_ms", event_start);
         self.process_images(ctx);
 
@@ -814,6 +810,18 @@ impl PreviewerApp {
         self.request_sort();
     }
 
+    fn start_ready_duplicate_rescan(&mut self) {
+        if self.duplicate_rescan_after_catalog
+            && !self.scanning
+            && !self.sorting
+            && self.pending_snapshot.is_none()
+            && !self.file_operation_running
+        {
+            self.duplicate_rescan_after_catalog = false;
+            self.start_duplicate_scan(false);
+        }
+    }
+
     fn set_deduplicated_view(&mut self, enabled: bool) {
         let can_enable = self
             .duplicate_view
@@ -831,10 +839,12 @@ impl PreviewerApp {
         }
         self.rebuild_display_indices();
         self.restore_preview_by_ids(preview_ids);
+        // Transient progress belongs to `sorting` / search.pending(), which end
+        // when a current result is published. Do not persist it in status text.
         self.status = if enabled {
-            "已开启去重显示，正在更新列表…".into()
+            "已开启去重显示".into()
         } else {
-            "已关闭去重显示，正在更新列表…".into()
+            "已关闭去重显示".into()
         };
     }
 
@@ -2320,10 +2330,23 @@ impl PreviewerApp {
             }
 
             let Some(view) = view.as_mut() else {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("正在等待目录校验完成后重新查重…");
-                });
+                if self.duplicate_rescan_after_catalog {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("正在等待目录校验完成后重新查重…");
+                    });
+                } else {
+                    ui.label("暂无查重结果，可重新查重。");
+                    if ui
+                        .add_enabled(
+                            !self.scanning && !self.file_operation_running,
+                            egui::Button::new("重新查重"),
+                        )
+                        .clicked()
+                    {
+                        request_rescan = true;
+                    }
+                }
                 return;
             };
 

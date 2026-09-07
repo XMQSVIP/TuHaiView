@@ -1,0 +1,14 @@
+
+running 1 test
+test app::ui_qa::layout_interaction_and_search_50k ... menu switching: About -> sort/cache/clear, clear -> About, disabled entry, late scan completion passed
+dedup status: toolbar on/off and rapid toggles settle without stale progress; newer task status preserved
+checkbox layout: select/unselect preserves visible filename positions
+scan stability: 3 batches preserve published IDs and filename rectangles; final order, preview ID, selection and search during scan passed
+ui_apply_50k many: n=20 p50=187.70 p95=189.26 max=189.61 ms (16ms test frame pump; no native presentation)
+ui_apply_50k few: n=20 p50=169.75 p95=170.50 max=183.36 ms (16ms test frame pump; no native presentation)
+ui_apply_50k none: n=20 p50=169.38 p95=170.10 max=170.17 ms (16ms test frame pump; no native presentation)
+ui_scroll_50k: n=200 update+texture_delta p50=0.31 p95=0.39 max=0.48 ms (no native presentation)
+DX12 captures: G:\tuhai-ui-qa-dedup-005496cd166c49039a49d766be9a1b68\captures
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 14.53s

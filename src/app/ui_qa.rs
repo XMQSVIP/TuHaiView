@@ -306,6 +306,7 @@ fn layout_interaction_and_search_50k() {
         h.frame(vec![], None);
         std::thread::sleep(Duration::from_millis(10));
     }
+    verify_dedup_status(&mut h);
     h.app.selected.extend(
         h.app
             .display_indices
@@ -425,6 +426,7 @@ fn layout_interaction_and_search_50k() {
     let sample = image::RgbImage::new(8, 8);
     let sample_path = root.join("sample.png");
     sample.save(&sample_path).unwrap();
+    verify_background_status(&mut h, &sample_path, &root);
     verify_scan_order(&mut h, &sample_path, &captures);
     let records = (0..50_000)
         .map(|i| {
@@ -497,6 +499,169 @@ fn layout_interaction_and_search_50k() {
         times[99], times[189], times[199]
     );
     println!("DX12 captures: {}", captures.display());
+}
+
+fn verify_dedup_status(h: &mut Harness) {
+    let saved_status = h.app.status.clone();
+    let count = h.app.display_indices.len();
+    let keeper = h.app.records[0].as_ref().clone();
+    let hidden = h.app.records[1].as_ref().clone();
+    h.app.duplicate_view = Some(DuplicateViewState {
+        groups: vec![DuplicateGroup {
+            hash: "ui-status-fixture".into(),
+            members: vec![keeper.clone(), hidden.clone()].into(),
+            keeper_id: keeper.id,
+            included: true,
+        }],
+        stats: DuplicateStats::default(),
+        errors: vec![],
+        page: 0,
+    });
+    for enabled in [true, false] {
+        h.click_text(if enabled {
+            "重复副本只显示一张"
+        } else {
+            "✓ 重复副本只显示一张"
+        });
+        h.settle();
+        h.frame(vec![], None);
+        assert_eq!(h.app.deduplicated_view, enabled);
+        assert_eq!(h.app.display_indices.len(), count - usize::from(enabled));
+        assert_eq!(h.app.display_positions.contains_key(&hidden.id), !enabled);
+        assert_eq!(
+            h.app.status,
+            if enabled {
+                "已开启去重显示"
+            } else {
+                "已关闭去重显示"
+            }
+        );
+        assert!(h.text_rects.contains_key(&h.app.status));
+        assert!(
+            !h.text_rects
+                .keys()
+                .any(|text| text.contains("正在更新列表") || text == "正在排序…")
+        );
+    }
+    // Superseded toggle requests must settle, and completion must not overwrite
+    // a newer status from another task.
+    for enabled in [true, false, true] {
+        h.app.set_deduplicated_view(enabled);
+    }
+    h.app.status = "文件操作已完成".into();
+    h.settle();
+    assert_eq!(h.app.display_indices.len(), count - 1);
+    assert_eq!(h.app.status, "文件操作已完成");
+    h.app.set_deduplicated_view(false);
+    h.settle();
+    h.app.duplicate_view = None;
+    h.app.status = saved_status;
+    println!(
+        "dedup status: toolbar on/off and rapid toggles settle without stale progress; newer task status preserved"
+    );
+}
+
+fn settle_background_tasks(h: &mut Harness) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        h.frame(vec![], None);
+        if !h.app.scanning
+            && !h.app.sorting
+            && !h.app.file_operation_running
+            && !h.app.duplicate_scanning
+            && !h.app.duplicate_rescan_after_catalog
+            && !h.app.empty_folder_scanning
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "background tasks stuck: {}",
+            h.app.status
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn verify_background_status(h: &mut Harness, sample: &std::path::Path, root: &std::path::Path) {
+    // Actual deletion is confined to the newly created QA directory and copies.
+    for (mode, remaining) in [
+        (DuplicateDeleteMode::KeepOne, 1),
+        (DuplicateDeleteMode::DeleteAll, 0),
+    ] {
+        let folder = root.join(format!("delete-recheck-{remaining}"));
+        fs::create_dir(&folder).unwrap();
+        for name in ["a.png", "b.png"] {
+            fs::copy(sample, folder.join(name)).unwrap();
+        }
+        h.app.open_root(folder.clone());
+        settle_background_tasks(h);
+        h.app.start_duplicate_scan(true);
+        settle_background_tasks(h);
+        assert_eq!(h.app.duplicate_view.as_ref().unwrap().groups.len(), 1);
+        h.app
+            .submit_duplicate_delete(mode, FileAction::PermanentDelete);
+        settle_background_tasks(h);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), remaining);
+        assert_eq!(h.app.records.len(), remaining);
+        let view = h
+            .app
+            .duplicate_view
+            .as_ref()
+            .expect("recheck must publish even with 0/1 images");
+        assert!(view.groups.is_empty());
+        assert_eq!(
+            view.stats.errors, 0,
+            "recheck used records before deletion publication"
+        );
+        assert!(h.app.status.starts_with("查重完成"));
+    }
+    // An absent result is not proof of an active task.
+    h.app.duplicate_view = None;
+    h.app.open_auxiliary_window(AuxiliaryWindow::Duplicates);
+    for _ in 0..4 {
+        h.frame(vec![], None);
+    }
+    assert!(h.text_rects.contains_key("暂无查重结果，可重新查重。"));
+    assert!(!h.text_rects.contains_key("正在等待目录校验完成后重新查重…"));
+
+    h.app.scanning = true;
+    h.app.duplicate_rescan_after_catalog = true;
+    for _ in 0..4 {
+        h.frame(vec![], None);
+    }
+    assert!(h.text_rects.contains_key("正在等待目录校验完成后重新查重…"));
+    // Inject a terminal catalog error deterministically; keep the real worker idle.
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let original_rx = std::mem::replace(&mut h.app.catalog.rx, rx);
+    tx.send(CatalogEvent::Error {
+        generation: h.app.generation,
+        message: "QA catalog failure".into(),
+    })
+    .unwrap();
+    settle_background_tasks(h);
+    for _ in 0..4 {
+        h.frame(vec![], None);
+    }
+    assert!(!h.app.duplicate_rescan_after_catalog);
+    assert!(h.app.status.contains("扫描失败"));
+    assert!(h.text_rects.contains_key("暂无查重结果，可重新查重。"));
+    assert!(!h.text_rects.contains_key("正在等待目录校验完成后重新查重…"));
+    h.app.catalog.rx = original_rx;
+    h.app.close_auxiliary_windows();
+    // Failed empty-folder scans must also clear their busy flag.
+    h.app.empty_folder_generation = h
+        .app
+        .empty_folder_service
+        .scan(root.join("missing-qa-folder"));
+    h.app.empty_folder_scanning = true;
+    settle_background_tasks(h);
+    assert!(h.app.status.starts_with("扫描空文件夹失败"));
+    h.app.open_root(root.join("empty"));
+    settle_background_tasks(h);
+    println!(
+        "background status: real duplicate deletion to 0/1 images rechecks published records; absent results, catalog failure and empty-folder failure leave no stale busy state"
+    );
 }
 
 fn verify_scan_order(h: &mut Harness, sample: &std::path::Path, captures: &std::path::Path) {

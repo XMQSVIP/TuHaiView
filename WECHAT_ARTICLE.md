@@ -58,7 +58,7 @@
 
 - 项目主页：[GitHub · XMQSVIP/TuHaiView](https://github.com/XMQSVIP/TuHaiView)
 - 微信公众号：大王没有玉玺
-- 当前版本：20260906
+- 当前版本：20260907
 
 | 微信公众号：大王没有玉玺 | 微信赞赏码 |
 |:---:|:---:|

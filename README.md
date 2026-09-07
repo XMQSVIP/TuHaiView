@@ -5,8 +5,8 @@ Windows 10/11 x64 上运行的高性能图片浏览与整理工具，面向包�
 ![图海速览界面截图](assets/tuhai-view-screenshot.png)
 
 - 微信公众号：大王没有玉玺
-- 版本号：20260906
-- 当前开发交付：20260906 本地修复版，包含文件名搜索、界面打磨及扫描顺序稳定修复；见 [修复与验证记录](performance-results/20260906/SCAN-ORDER.md)。完整性能验收尚未完成，历史性能对照见 [实测报告](PERFORMANCE.md)。
+- 版本号：20260907
+- 当前更新：修复去重列表完成后进度提示残留，以及删除后的自动复查和异常等待状态；见 [发布记录](performance-results/20260907/RELEASE.md) 与 [排查报告](performance-results/20260907/STATUS-AUDIT.md)。完整性能验收尚未完成，历史性能对照见 [实测报告](PERFORMANCE.md)。
 
 ## 关注与赞赏
 
