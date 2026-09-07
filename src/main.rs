@@ -26,8 +26,8 @@ use anyhow::Result;
 use eframe::egui;
 
 pub(crate) const APP_NAME: &str = "图海速览";
-pub(crate) const APP_VERSION: &str = "20260907";
-pub(crate) const APP_WINDOW_TITLE: &str = "图海速览 20260907";
+pub(crate) const APP_VERSION: &str = "20260907.1";
+pub(crate) const APP_WINDOW_TITLE: &str = "图海速览 20260907.1";
 
 fn main() -> Result<()> {
     performance::initialize_clock();

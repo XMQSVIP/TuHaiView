@@ -8,7 +8,7 @@
 
 - 应用名称：图海速览
 - 可执行文件：`TuHaiView.exe`
-- 当前应用版本：`20260907`
+- 当前应用版本：`20260907.1`
 - 支持格式：JPG/JPEG、PNG、WebP、GIF、BMP、TIFF、ICO
 - 暂不支持：HEIC、AVIF、RAW；GIF 和 TIFF 仅显示首帧
 
@@ -120,6 +120,8 @@ UI 保守打磨保持工具栏入口及顺序、卡片行高和交互不变。�
 
 去重开关的持久状态文字只显示“已开启去重显示”或“已关闭去重显示”。更新进度由 `sorting` / `SearchState::pending()` 驱动，当前有效结果发布后自动消失，不将“正在更新列表”等临时进度写入持久状态。UI 回归覆盖工具栏开关、快速连续切换、完成后的实际显示数量，以及排序完成不覆盖其他任务的新状态。
 
+扫描中的批次排序不另插入排序图标及文字，由持续的扫描指示覆盖；扫描结束后的最终排序及用户主动排序仍显示排序进度。避免每批排序启停导致工具栏控件反复移位。UI 回归在 900/1280/1920 逻辑宽度下比较批次忙闲切换时排序框和缩略图控件的位置，并验证最终排序提示仍可见。
+
 重复图片删除后的自动复查等待目录校验结束、待发布快照应用和排序完成，再读取当前记录启动；剩余 0 或 1 张也发布空查重结果。目录校验失败时清除待复查标志。查重窗口只在该标志有效时显示等待进度，否则显示无结果及重新查重入口，避免把“没有结果”等同于“仍在执行”。隔离 UI 回归实际删除临时图片副本，覆盖删除后剩 0/1 张及目录失败结束等待。
 
 预览画布使用中性浅灰 `#E8E8E8`，工具栏继承主界面主题并允许自然换行；错误文字使用主题错误色。
@@ -171,11 +173,11 @@ data/
 2. 将 `target\release\TuHaiView.exe` 打包为 zip，例如：
 
    ```powershell
-   Compress-Archive -Path target\release\TuHaiView.exe,LICENSE -DestinationPath TuHaiView-20260907-win-x64.zip
-   Get-FileHash TuHaiView-20260907-win-x64.zip -Algorithm SHA256
+   Compress-Archive -Path target\release\TuHaiView.exe,LICENSE -DestinationPath TuHaiView-20260907.1-win-x64.zip
+   Get-FileHash TuHaiView-20260907.1-win-x64.zip -Algorithm SHA256
    ```
 
-3. 在 GitHub Releases 创建标签，例如 `v20260907`，上传 zip 和 SHA-256 值，并说明支持的平台、版本内容和已知限制。
+3. 在 GitHub Releases 创建标签，例如 `v20260907.1`，上传 zip 和 SHA-256 值，并说明支持的平台、版本内容和已知限制。
 
 4. 将源码、`Cargo.lock`、README 和开发文档提交并推送。不要提交构建输出、运行数据或缓存。
 

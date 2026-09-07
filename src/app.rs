@@ -1350,7 +1350,9 @@ impl PreviewerApp {
             if self.scanning {
                 ui.spinner();
             }
-            if self.sorting && !self.search.pending() {
+            // Scan batches repeatedly start/finish sorting. The scan indicator
+            // already covers that work; inserting a second indicator shifts UI.
+            if self.sorting && !self.scanning && !self.search.pending() {
                 ui.spinner();
                 ui.label("正在排序…");
             }

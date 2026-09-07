@@ -307,6 +307,7 @@ fn layout_interaction_and_search_50k() {
         std::thread::sleep(Duration::from_millis(10));
     }
     verify_dedup_status(&mut h);
+    verify_scan_toolbar(&mut h);
     h.app.selected.extend(
         h.app
             .display_indices
@@ -499,6 +500,67 @@ fn layout_interaction_and_search_50k() {
         times[99], times[189], times[199]
     );
     println!("DX12 captures: {}", captures.display());
+}
+
+fn verify_scan_toolbar(h: &mut Harness) {
+    let status = h.app.status.clone();
+    h.app.status = "正在扫描：文件 100，图片 100，复用 0，新增 100，更新 0".into();
+    h.app.scanning = true;
+    // Render only the real toolbar so the sort worker cannot consume the
+    // requested busy/idle states before the widgets are inspected.
+    for width in [900.0, 1280.0, 1920.0] {
+        let mut baseline = None;
+        for sorting in [false, true, false, true] {
+            h.app.sorting = sorting;
+            let mut texts = HashMap::new();
+            for _ in 0..4 {
+                let output = h.ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 820.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| h.app.toolbar(ui));
+                    },
+                );
+                texts.clear();
+                for shape in output.shapes {
+                    if let egui::Shape::Text(text) = shape.shape {
+                        texts.insert(text.galley.job.text.clone(), text.visual_bounding_rect());
+                    }
+                }
+            }
+            assert!(!texts.contains_key("正在排序…"));
+            let positions = [texts["修改时间↓"], texts["缩略图"]];
+            if let Some(old) = baseline {
+                assert_eq!(
+                    positions, old,
+                    "scan batch shifted toolbar at width {width}"
+                );
+            }
+            baseline = Some(positions);
+        }
+    }
+    h.app.scanning = false;
+    h.app.sorting = true;
+    let output = h.ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, h.size)),
+            ..Default::default()
+        },
+        |ctx| {
+            egui::TopBottomPanel::top("toolbar").show(ctx, |ui| h.app.toolbar(ui));
+        },
+    );
+    assert!(output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == "正在排序…")));
+    h.app.sorting = false;
+    h.app.status = status;
+    println!(
+        "scan toolbar: batch busy/idle preserves sort and thumbnail control positions at 900/1280/1920; final sorting remains visible"
+    );
 }
 
 fn verify_dedup_status(h: &mut Harness) {
